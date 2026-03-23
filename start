@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CYAN='\033[0;36m'
+GREEN='\033[0;32m'
+DIM='\033[2m'
+RESET='\033[0m'
+
+cd "$(dirname "$0")"
+
+echo -e "${CYAN}arxiv.reader${RESET} v2"
+echo -e "${DIM}─────────────────────────────────${RESET}"
+
+# Install deps if needed
+if [ ! -d "node_modules" ]; then
+  echo -e "${DIM}Installing dependencies...${RESET}"
+  npm install
+fi
+
+echo -e "${GREEN}Launching...${RESET}"
+npx electron .

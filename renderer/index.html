@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: http://127.0.0.1:* https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://cdnjs.cloudflare.com;" />
+  <title>arxiv.reader</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&display=swap" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ── Landing ──────────────────────────────────────── -->
+  <div id="landing" class="landing">
+    <div class="landing-content">
+      <h1 class="logo">arxiv<span class="accent">.</span>reader</h1>
+      <p class="tagline">
+        Highlight text for instant AI explanations, critique &amp; related work lookups.<br/>
+        Paste screenshots to decode formulas, graphs &amp; figures. Open PDFs or Markdown.
+      </p>
+      <button id="btn-open" class="btn-open" onclick="window.api.openFileDialog()">
+        <span class="btn-icon">📄</span>
+        <span>Open File</span>
+        <span class="btn-hint">.pdf · .md</span>
+      </button>
+      <div class="shortcut-hint">or Ctrl+O</div>
+      <div class="features-row">
+        <div class="feature-pill">💡 Explain</div>
+        <div class="feature-pill">🌐 Translate</div>
+        <div class="feature-pill">🔬 Critique</div>
+        <div class="feature-pill">📚 Related</div>
+        <div class="feature-pill">📸 Screenshots</div>
+      </div>
+      <button class="btn-settings-landing" onclick="toggleSettings()">⚙ Settings</button>
+    </div>
+  </div>
+
+  <!-- ── Reader ───────────────────────────────────────── -->
+  <div id="reader" class="reader hidden">
+    <!-- Header -->
+    <div class="header">
+      <span class="header-logo">arxiv<span class="accent">.</span>r</span>
+      <div class="header-sep"></div>
+      <span id="file-name" class="header-filename"></span>
+      <div class="header-spacer"></div>
+      <span id="perplexity-badge" class="badge hidden">PERPLEXITY</span>
+      <button class="btn-icon-sm" onclick="toggleSettings()" title="Settings (Ctrl+,)">⚙</button>
+      <button class="btn-icon-sm" onclick="closeFile()" title="Close file">✕</button>
+    </div>
+
+    <!-- Main area -->
+    <div class="main-area">
+      <!-- Document view -->
+      <div id="doc-container" class="doc-container">
+        <!-- PDF: iframe with pdf.js viewer -->
+        <iframe id="pdf-frame" class="pdf-frame hidden" sandbox="allow-scripts allow-same-origin"></iframe>
+        <!-- Markdown: rendered HTML -->
+        <div id="md-view" class="md-view hidden"></div>
+      </div>
+
+      <!-- AI Panel -->
+      <div id="ai-panel" class="ai-panel hidden">
+        <div class="ai-panel-header">
+          <span class="ai-panel-title">AI Responses</span>
+          <div class="ai-panel-actions">
+            <button class="btn-text" onclick="clearResponses()">Clear</button>
+            <button class="btn-text" onclick="hidePanel()">✕</button>
+          </div>
+        </div>
+        <div id="ai-responses" class="ai-responses"></div>
+      </div>
+    </div>
+
+    <!-- Screenshot bar -->
+    <div id="screenshot-bar" class="screenshot-bar">
+      <span class="screenshot-icon">📋</span>
+      <span class="screenshot-hint">Paste screenshot (Ctrl+V) or drag image — AI will analyze formulas, graphs &amp; figures</span>
+    </div>
+    <!-- Screenshot preview (hidden by default) -->
+    <div id="screenshot-preview" class="screenshot-preview hidden">
+      <img id="screenshot-img" class="screenshot-thumb" />
+      <div class="screenshot-input-area">
+        <input id="screenshot-question" class="input" placeholder="Ask about this screenshot... (Enter to send)" />
+        <div class="screenshot-btns">
+          <button class="btn-accent" onclick="submitScreenshot()">Analyze</button>
+          <button class="btn-ghost" onclick="cancelScreenshot()">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Quick Actions (floating) ─────────────────────── -->
+  <div id="action-bar" class="action-bar hidden">
+    <button class="action-btn" data-action="explain"><span>💡</span> Explain</button>
+    <button class="action-btn" data-action="translate"><span>🌐</span> Translate</button>
+    <button class="action-btn" data-action="critique"><span>🔬</span> Critique</button>
+    <button class="action-btn" data-action="related"><span>📚</span> Related</button>
+  </div>
+
+  <!-- ── Settings Modal ───────────────────────────────── -->
+  <div id="settings-overlay" class="modal-overlay hidden" onclick="toggleSettings()">
+    <div class="modal" onclick="event.stopPropagation()">
+      <div class="modal-header">
+        <h2>Settings</h2>
+        <button class="btn-text" onclick="toggleSettings()">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label">
+          API Base URL
+          <input id="cfg-baseUrl" class="input mono" placeholder="https://api.deepseek.com/v1" />
+        </label>
+        <label class="field-label">
+          API Key
+          <input id="cfg-apiKey" class="input mono" type="password" placeholder="sk-..." />
+        </label>
+        <label class="field-label">
+          Model
+          <input id="cfg-model" class="input mono" placeholder="deepseek-chat" />
+        </label>
+        <div class="field-divider"></div>
+        <label class="checkbox-label">
+          <input id="cfg-perplexity" type="checkbox" />
+          Use Perplexity Search API
+        </label>
+        <label id="cfg-pplx-key-label" class="field-label hidden">
+          Perplexity API Key
+          <input id="cfg-perplexityKey" class="input mono" type="password" placeholder="pplx-..." />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

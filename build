@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CYAN='\033[0;36m'
+GREEN='\033[0;32m'
+DIM='\033[2m'
+BOLD='\033[1m'
+RESET='\033[0m'
+
+cd "$(dirname "$0")"
+
+echo -e "${CYAN}arxiv.reader${RESET} — AppImage Builder"
+echo -e "${DIM}─────────────────────────────────${RESET}"
+
+# Install deps
+if [ ! -d "node_modules" ]; then
+  echo -e "${DIM}Installing dependencies...${RESET}"
+  npm install
+fi
+
+echo -e "${DIM}Building AppImage (this takes a minute)...${RESET}"
+npx electron-builder --linux AppImage
+
+echo ""
+echo -e "${GREEN}${BOLD}Done!${RESET}"
+echo -e "AppImage is in ${CYAN}dist/${RESET}"
+echo ""
+ls -lh dist/*.AppImage 2>/dev/null || echo "(check dist/ folder)"
+echo ""
+echo -e "${DIM}Run it:${RESET}"
+echo -e "  chmod +x dist/*.AppImage && ./dist/*.AppImage"
+echo ""
+echo -e "${DIM}Or open a file directly:${RESET}"
+echo -e "  ./dist/*.AppImage /path/to/paper.pdf"
+echo -e "  ./dist/*.AppImage /path/to/notes.md"
