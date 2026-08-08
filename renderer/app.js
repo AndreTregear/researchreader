@@ -5,7 +5,7 @@ let currentFileType = null; // "pdf" | "md"
 let documentText = "";      // full text for context
 let screenshotData = null;
 
-const PDFJS_VIEWER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/web/viewer.html";
+const PDFJS_VIEWER = "pdfviewer.html";
 
 /* ── Prompts ──────────────────────────────────────── */
 const PROMPTS = {

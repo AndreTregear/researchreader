@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    background: #2a2a2e;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  #toolbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: 34px;
+    background: #1a1a24;
+    border-bottom: 1px solid #2a2a3c;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    z-index: 100;
+    padding: 0 12px;
+  }
+
+  #toolbar button {
+    background: #242434;
+    border: 1px solid #2a2a3c;
+    color: #e4e4ee;
+    border-radius: 4px;
+    padding: 2px 10px;
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  #toolbar button:hover { background: #3a3a4a; }
+
+  #page-info {
+    color: #8a8aa8;
+    font-size: 11px;
+    font-family: monospace;
+    min-width: 90px;
+    text-align: center;
+  }
+
+  #viewer {
+    position: absolute;
+    top: 34px; bottom: 0; left: 0; right: 0;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 0;
+    gap: 6px;
+  }
+
+  .page {
+    position: relative;
+    background: white;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.4);
+    flex-shrink: 0;
+  }
+
+  .page canvas { display: block; }
+
+  /* Text layer — invisible text over canvas for selection */
+  .textLayer {
+    position: absolute;
+    text-align: initial;
+    inset: 0;
+    overflow: hidden;
+    line-height: 1.0;
+    -webkit-text-size-adjust: none;
+    text-size-adjust: none;
+    z-index: 2;
+  }
+  .textLayer :is(span, br) {
+    color: transparent;
+    position: absolute;
+    white-space: pre;
+    cursor: text;
+    transform-origin: 0% 0%;
+  }
+  .textLayer ::selection {
+    background: rgba(108, 92, 231, 0.45);
+  }
+
+  #loading {
+    color: #8a8aa8;
+    font-size: 14px;
+    padding: 40px;
+    text-align: center;
+  }
+
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: #1a1a24; }
+  ::-webkit-scrollbar-thumb { background: #3a3a4a; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #4a4a5a; }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <button id="zoom-out" title="Zoom out">&#8722;</button>
+  <span id="page-info">Loading...</span>
+  <button id="zoom-in" title="Zoom in">+</button>
+  <button id="zoom-fit" title="Fit width">Fit</button>
+</div>
+<div id="viewer">
+  <div id="loading">Loading PDF...</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+const params = new URLSearchParams(location.search);
+const fileUrl = params.get("file");
+
+let pdfDoc = null;
+let currentScale = 0; // 0 = fit-to-width on first load
+let rendering = false;
+
+const viewer = document.getElementById("viewer");
+const pageInfo = document.getElementById("page-info");
+
+async function loadPdf() {
+  if (!fileUrl) {
+    document.getElementById("loading").textContent = "No PDF file specified.";
+    return;
+  }
+
+  try {
+    pdfDoc = await pdfjsLib.getDocument(fileUrl).promise;
+    pageInfo.textContent = pdfDoc.numPages + " page" + (pdfDoc.numPages !== 1 ? "s" : "");
+
+    // Determine fit-to-width scale
+    const firstPage = await pdfDoc.getPage(1);
+    const vp = firstPage.getViewport({ scale: 1 });
+    currentScale = Math.max(0.5, (viewer.clientWidth - 30) / vp.width);
+
+    await renderAllPages();
+  } catch (err) {
+    document.getElementById("loading").textContent = "Error loading PDF: " + err.message;
+    console.error("PDF load error:", err);
+  }
+}
+
+async function renderAllPages() {
+  if (rendering || !pdfDoc) return;
+  rendering = true;
+
+  const scrollTop = viewer.scrollTop;
+  viewer.innerHTML = "";
+
+  const dpr = window.devicePixelRatio || 1;
+
+  for (let i = 1; i <= pdfDoc.numPages; i++) {
+    const page = await pdfDoc.getPage(i);
+    const viewport = page.getViewport({ scale: currentScale });
+
+    const pageDiv = document.createElement("div");
+    pageDiv.className = "page";
+    pageDiv.style.width = viewport.width + "px";
+    pageDiv.style.height = viewport.height + "px";
+
+    // Canvas layer
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.floor(viewport.width * dpr);
+    canvas.height = Math.floor(viewport.height * dpr);
+    canvas.style.width = viewport.width + "px";
+    canvas.style.height = viewport.height + "px";
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+    pageDiv.appendChild(canvas);
+
+    await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+
+    // Text layer for selection
+    try {
+      const textContent = await page.getTextContent();
+      const textDiv = document.createElement("div");
+      textDiv.className = "textLayer";
+      pageDiv.appendChild(textDiv);
+
+      pdfjsLib.renderTextLayer({
+        textContent: textContent,
+        container: textDiv,
+        viewport: viewport,
+        textDivs: [],
+      });
+    } catch (e) {
+      console.warn("Text layer failed for page " + i + ":", e);
+    }
+
+    viewer.appendChild(pageDiv);
+  }
+
+  viewer.scrollTop = scrollTop;
+  rendering = false;
+}
+
+// Zoom
+document.getElementById("zoom-in").addEventListener("click", () => {
+  currentScale = Math.min(currentScale * 1.25, 5);
+  renderAllPages();
+});
+
+document.getElementById("zoom-out").addEventListener("click", () => {
+  currentScale = Math.max(currentScale / 1.25, 0.3);
+  renderAllPages();
+});
+
+document.getElementById("zoom-fit").addEventListener("click", async () => {
+  if (!pdfDoc) return;
+  const firstPage = await pdfDoc.getPage(1);
+  const vp = firstPage.getViewport({ scale: 1 });
+  currentScale = Math.max(0.5, (viewer.clientWidth - 30) / vp.width);
+  renderAllPages();
+});
+
+// Keyboard zoom
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && (e.key === "=" || e.key === "+")) {
+    e.preventDefault();
+    document.getElementById("zoom-in").click();
+  } else if ((e.ctrlKey || e.metaKey) && e.key === "-") {
+    e.preventDefault();
+    document.getElementById("zoom-out").click();
+  } else if ((e.ctrlKey || e.metaKey) && e.key === "0") {
+    e.preventDefault();
+    document.getElementById("zoom-fit").click();
+  }
+});
+
+loadPdf();
+</script>
+</body>
+</html>
